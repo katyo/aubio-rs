@@ -65,7 +65,7 @@ fn main() {
     if !try_find_and_use_library() {
         let lib_dir = out_dir;
 
-        build_library(src_dir, lib_dir);
+        //build_library(src_dir, lib_dir);
         add_lib_path(lib_dir);
         add_lib(LIB_NAME, !cfg!(not(feature = "shared")));
     }
@@ -77,7 +77,7 @@ fn generate_bindings<P: AsRef<Path>>(
     out_file: impl AsRef<Path>,
     double: bool,
 ) {
-    let bindings = bindgen::Builder::default()
+    let mut bindings = bindgen::Builder::default()
         .detect_include_paths(true)
         .clang_args(
             inc_dirs
@@ -85,9 +85,26 @@ fn generate_bindings<P: AsRef<Path>>(
                 .map(|dir| format!("-I{}", dir.as_ref().display())),
         )
         .clang_arg(if double { "-DHAVE_AUBIO_DOUBLE" } else { "" })
-        .header_contents("library.h", "#include <aubio.h>")
-        .generate()
-        .expect("Generated bindings.");
+        .clang_arg("-fvisibility=default")
+        .header_contents("library.h", "#include <aubio.h>");
+
+    for def in [
+        "HAVE_STDLIB_H",
+        "HAVE_STDIO_H",
+        "HAVE_COMPLEX_H",
+        "HAVE_MATH_H",
+        "HAVE_STRING_H",
+        "HAVE_ERRNO_H",
+        "HAVE_LIMITS_H",
+        "HAVE_STDARG_H",
+        "HAVE_C99_VARARGS_MACROS",
+        "DEBUG",
+    ] {
+        bindings = bindings.clang_arg(format!("-D{}", def));
+    }
+    bindings = bindings.emit_clang_ast();
+    println!("cargo:warning=test {:?}", bindings.command_line_flags());
+    let bindings = bindings.generate().expect("Generated bindings.");
 
     bindings.write_to_file(out_file).expect("Written bindings.");
 }
@@ -443,11 +460,11 @@ fn build_library(src_dir: &Path, lib_dir: &Path) {
         .iter()
         .map(|src| src_dir.join("spectral").join(src)),
     );
-    build.files(
-        ["notes.c"]
-            .iter()
-            .map(|src| src_dir.join("notes").join(src)),
-    );
+    //build.files(
+    //    ["notes.c"]
+    //        .iter()
+    //        .map(|src| src_dir.join("notes").join(src)),
+    //);
     build.files(
         ["onset.c", "peakpicker.c"]
             .iter()
@@ -486,26 +503,26 @@ fn build_library(src_dir: &Path, lib_dir: &Path) {
         .iter()
         .map(|src| src_dir.join("utils").join(src)),
     );
-    build.files(
-        [
-            "audio_unit.c",
-            "ioutils.c",
-            "sink.c",
-            //"sink_apple_audio.c",
-            //"sink_flac.c",
-            //"sink_sndfile.c",
-            //"sink_vorbis.c",
-            //"sink_wavwrite.c",
-            "source.c",
-            //"source_apple_audio.c",
-            //"source_avcodec.c",
-            //"source_sndfile.c",
-            //"source_wavread.c",
-            //"utils_apple_audio.c",
-        ]
-        .iter()
-        .map(|src| src_dir.join("io").join(src)),
-    );
+    //build.files(
+    //    [
+    //        "audio_unit.c",
+    //        "ioutils.c",
+    //        "sink.c",
+    //        //"sink_apple_audio.c",
+    //        //"sink_flac.c",
+    //        //"sink_sndfile.c",
+    //        //"sink_vorbis.c",
+    //        //"sink_wavwrite.c",
+    //        "source.c",
+    //        //"source_apple_audio.c",
+    //        //"source_avcodec.c",
+    //        //"source_sndfile.c",
+    //        //"source_wavread.c",
+    //        //"utils_apple_audio.c",
+    //    ]
+    //    .iter()
+    //    .map(|src| src_dir.join("io").join(src)),
+    //);
 
     #[cfg(feature = "shared")]
     build.shared_flag(true);
@@ -513,5 +530,16 @@ fn build_library(src_dir: &Path, lib_dir: &Path) {
     #[cfg(feature = "static")]
     build.static_flag(true);
 
+    //let compiler = build;
+    println!(
+        "cargo:warning=Bindgen invocation: {:?}",
+        build.get_compiler().to_command()
+    );
+    println!(
+        "cargo:warning=Bindgen invocation: {:?}",
+        build.get_files().collect::<Vec<_>>()
+    );
+
+    //println!("cargo:warning=Bindgen invocation: {:?}", build);
     build.compile(LIB_NAME);
 }
